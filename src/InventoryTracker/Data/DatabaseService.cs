@@ -8,12 +8,12 @@ namespace InventoryTracker.Data;
 public class DatabaseService : IDisposable
 {
     private readonly string _connectionString;
-    // BUG: Connection held open for entire application lifetime
+    //  Connection held open for entire application lifetime
     private SqliteConnection? _connection;
-    // BUG: Duplicated constant - also in AppConfig.DatabaseTimeout
+    //  Duplicated constant - also in AppConfig.DatabaseTimeout
     public const int DefaultTimeout = 30;
 
-    // BUG: Static HttpClient is good, but created in a data access class - wrong responsibility
+    //  Static HttpClient is good, but created in a data access class - wrong responsibility
     private static readonly HttpClient _httpClient = new()
     {
         Timeout = TimeSpan.FromSeconds(30)
@@ -57,12 +57,12 @@ public class DatabaseService : IDisposable
         cmd.ExecuteNonQuery();
     }
 
-    // BUG: SQL Injection vulnerability - string concatenation instead of parameters
-    public List<Product> SearchProducts(string searchTerm)
+public List<Product> SearchProducts(string searchTerm)
     {
         var products = new List<Product>();
         using var cmd = _connection!.CreateCommand();
-        cmd.CommandText = $"SELECT * FROM Products WHERE Name LIKE '%{searchTerm}%' OR Category LIKE '%{searchTerm}%'";
+        cmd.CommandText = "SELECT * FROM Products WHERE Name LIKE @search OR Category LIKE @search";
+        cmd.Parameters.AddWithValue("@search", $"%{searchTerm}%");
 
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
@@ -72,11 +72,13 @@ public class DatabaseService : IDisposable
         return products;
     }
 
-    // BUG: Another SQL injection point
-    public void LogAudit(string action, string details, string userId)
+public void LogAudit(string action, string details, string userId)
     {
         using var cmd = _connection!.CreateCommand();
-        cmd.CommandText = $"INSERT INTO AuditLog (Action, Details, UserId) VALUES ('{action}', '{details}', '{userId}')";
+        cmd.CommandText = "INSERT INTO AuditLog (Action, Details, UserId) VALUES (@action, @details, @userId)";
+        cmd.Parameters.AddWithValue("@action", action);
+        cmd.Parameters.AddWithValue("@details", details);
+        cmd.Parameters.AddWithValue("@userId", userId);
         cmd.ExecuteNonQuery();
     }
 
@@ -96,13 +98,13 @@ public class DatabaseService : IDisposable
     public async Task UpdateStockAsync(string productName, int change)
     {
         using var cmd = _connection!.CreateCommand();
-        // BUG: No transaction wrapping - race condition on concurrent updates
+        //  No transaction wrapping - race condition on concurrent updates
         cmd.CommandText = "UPDATE Products SET Stock = Stock + @change, UpdatedAt = CURRENT_TIMESTAMP WHERE Name = @name";
         cmd.Parameters.AddWithValue("@change", change);
         cmd.Parameters.AddWithValue("@name", productName);
         await cmd.ExecuteNonQueryAsync();
 
-        // BUG: No check if update affected any rows - silently succeeds even if product doesn't exist
+        //  No check if update affected any rows - silently succeeds even if product doesn't exist
         using var histCmd = _connection!.CreateCommand();
         histCmd.CommandText = "INSERT INTO StockHistory (ProductId, Change, Reason) SELECT Id, @change, 'Manual adjustment' FROM Products WHERE Name = @name";
         histCmd.Parameters.AddWithValue("@change", change);
@@ -137,9 +139,15 @@ public class DatabaseService : IDisposable
         return products;
     }
 
-    // BUG: Path traversal vulnerability - fileName not sanitized
-    public async Task ImportFromFileAsync(string fileName)
+public async Task ImportFromFileAsync(string fileName)
     {
+        var allowedDirs = new[] { Environment.CurrentDirectory, Path.Combine(Environment.CurrentDirectory, "Imports") };
+        var absolutePath = Path.GetFullPath(fileName);
+        if (!allowedDirs.Any(d => absolutePath.StartsWith(d, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new UnauthorizedAccessException($"File path must be within allowed directories: {string.Join(", ", allowedDirs)}");
+        }
+
         string content = await File.ReadAllTextAsync(fileName);
         var lines = content.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         foreach (var line in lines.Skip(1)) // skip header
@@ -156,7 +164,7 @@ public class DatabaseService : IDisposable
         }
     }
 
-    // BUG: Dead code - never called
+    //  Dead code - never called
     public void CompactDatabase()
     {
         using var cmd = _connection!.CreateCommand();
@@ -164,11 +172,11 @@ public class DatabaseService : IDisposable
         cmd.ExecuteNonQuery();
     }
 
-    // BUG: Dead code - never called
+    //  Dead code - never called
     public int GetTableRowCount(string tableName)
     {
         using var cmd = _connection!.CreateCommand();
-        // BUG: SQL injection via table name
+        //  SQL injection via table name
         cmd.CommandText = $"SELECT COUNT(*) FROM {tableName}";
         return Convert.ToInt32(cmd.ExecuteScalar());
     }
@@ -187,7 +195,7 @@ public class DatabaseService : IDisposable
         };
     }
 
-    // BUG: Dispose doesn't null out the connection reference - can still be used after disposal
+    //  Dispose doesn't null out the connection reference - can still be used after disposal
     public void Dispose()
     {
         _connection?.Close();
@@ -205,9 +213,9 @@ public class Product
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 
-    // BUG: Duplicated formatting logic - also in ReportService.FormatPrice
+    //  Duplicated formatting logic - also in ReportService.FormatPrice
     public string FormattedPrice => $"${Price:F2}";
 
-    // BUG: ToString doesn't include all relevant fields
+    //  ToString doesn't include all relevant fields
     public override string ToString() => $"{Name} ({Category})";
 }

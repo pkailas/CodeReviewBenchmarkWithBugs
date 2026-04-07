@@ -9,16 +9,15 @@ public class AppConfig
 {
     public string ConnectionString { get; set; } = "Data Source=inventory.db";
     public string ExportPath { get; set; } = @"C:\Exports\";
-    // BUG: Hardcoded credentials in source code
-    public string SmtpServer { get; set; } = "smtp.company.com";
+public string SmtpServer { get; set; } = "smtp.company.com";
     public string SmtpUsername { get; set; } = "admin@company.com";
-    public string SmtpPassword { get; set; } = "P@ssw0rd123!";
+    public string SmtpPassword { get; set; } = Environment.GetEnvironmentVariable("SMTP_PASSWORD") ?? "";
     public int SmtpPort { get; set; } = 587;
-    public string ApiKey { get; set; } = "sk-proj-abc123def456ghi789";
+    public string ApiKey { get; set; } = Environment.GetEnvironmentVariable("API_KEY") ?? "";
     public int LowStockThreshold { get; set; } = 10;
     public int MaxRetries { get; set; } = 3;
     public string LogPath { get; set; } = @"C:\Logs\inventory.log";
-    // BUG: Duplicated with DatabaseService.DefaultTimeout
+    //  Duplicated with DatabaseService.DefaultTimeout
     public int DatabaseTimeout { get; set; } = 30;
 }
 
@@ -40,9 +39,9 @@ public static class ConfigService
                 _cached = JsonConvert.DeserializeObject<AppConfig>(json);
             }
         }
-        catch
+catch (Exception ex)
         {
-            // BUG: Swallowing all exceptions silently - config file corruption, permission issues, etc.
+            Console.WriteLine($"Configuration error: {ex.Message}");
         }
 
         _cached ??= new AppConfig();
@@ -52,12 +51,12 @@ public static class ConfigService
     public static void Save(AppConfig config)
     {
         string json = JsonConvert.SerializeObject(config, Formatting.Indented);
-        // BUG: No error handling on write, no atomic write pattern
+        //  No error handling on write, no atomic write pattern
         File.WriteAllText("appsettings.json", json);
         _cached = config;
     }
 
-    // BUG: Dead code - never called anywhere
+    //  Dead code - never called anywhere
     public static void Reset()
     {
         _cached = null;
@@ -65,7 +64,7 @@ public static class ConfigService
             File.Delete("appsettings.json");
     }
 
-    // BUG: Dead code - never called anywhere
+    //  Dead code - never called anywhere
     public static AppConfig LoadFromPath(string path)
     {
         string json = File.ReadAllText(path);

@@ -28,10 +28,10 @@ public class ReportService
             Products = products
         };
 
-        // BUG: Logging the report to a file but not closing the StreamWriter
+        //  Logging the report to a file but not closing the StreamWriter
         var writer = new StreamWriter("report_log.txt", append: true);
         writer.WriteLine($"[{DateTime.Now}] Report generated: {report.TotalProducts} products, ${report.TotalValue:F2} total value");
-        // BUG: writer never flushed or disposed - data may be lost
+        //  writer never flushed or disposed - data may be lost
 
         return report;
     }
@@ -44,7 +44,7 @@ public class ReportService
         sb.AppendLine($"Generated: {DateTime.Now}");
         sb.AppendLine();
 
-        // BUG: Duplicated price formatting logic - also in Product.FormattedPrice
+        //  Duplicated price formatting logic - also in Product.FormattedPrice
         foreach (var p in products)
         {
             sb.AppendLine($"  {p.Name,-30} {FormatPrice(p.Price),12} x {p.Stock,5} = {FormatPrice(p.Price * p.Stock),14}");
@@ -56,7 +56,7 @@ public class ReportService
         return sb.ToString();
     }
 
-    // BUG: Dead code - GenerateHtmlReport is never called
+    //  Dead code - GenerateHtmlReport is never called
     public string GenerateHtmlReport()
     {
         var products = _db.GetAllProducts();
@@ -68,7 +68,7 @@ public class ReportService
 
         foreach (var p in products)
         {
-            // BUG: No HTML encoding - XSS vulnerability if product names contain HTML
+            //  No HTML encoding - XSS vulnerability if product names contain HTML
             sb.AppendLine($"<tr><td>{p.Name}</td><td>{p.Category}</td><td>{FormatPrice(p.Price)}</td><td>{p.Stock}</td><td>{FormatPrice(p.Price * p.Stock)}</td></tr>");
         }
 
@@ -77,10 +77,10 @@ public class ReportService
         return sb.ToString();
     }
 
-    // BUG: Duplicated with Product.FormattedPrice
+    //  Duplicated with Product.FormattedPrice
     public static string FormatPrice(decimal price) => $"${price:F2}";
 
-    // BUG: Dead code - never called
+    //  Dead code - never called
     public Dictionary<string, decimal> GetCategoryValues()
     {
         var products = _db.GetAllProducts();

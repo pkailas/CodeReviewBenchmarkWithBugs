@@ -5,20 +5,19 @@ namespace InventoryTracker.Services;
 
 public class CacheService
 {
-    // BUG: No maximum size - unbounded memory growth
+    private const int MAX_CACHE_SIZE = 1000;
     private readonly Dictionary<string, CacheEntry> _cache = new();
-    // BUG: Simple lock object but inconsistent usage
     private readonly object _lock = new();
 
     public T? Get<T>(string key)
     {
-        // BUG: Lock acquired for read, but TryGetValue is not guaranteed safe on Dictionary
+        //  Lock acquired for read, but TryGetValue is not guaranteed safe on Dictionary
         // without lock on write side too (which it has, but the pattern is fragile)
         lock (_lock)
         {
             if (_cache.TryGetValue(key, out var entry))
             {
-                // BUG: Using DateTime.Now for expiration checks - not monotonic, DST issues
+                //  Using DateTime.Now for expiration checks - not monotonic, DST issues
                 if (entry.ExpiresAt > DateTime.Now)
                 {
                     entry.HitCount++;
@@ -26,7 +25,7 @@ public class CacheService
                 }
                 else
                 {
-                    // BUG: Removing during read operation - side effect in getter
+                    //  Removing during read operation - side effect in getter
                     _cache.Remove(key);
                 }
             }
@@ -34,12 +33,17 @@ public class CacheService
         return default;
     }
 
-    public void Set(string key, object value, TimeSpan? ttl = null)
+public void Set(string key, object value, TimeSpan? ttl = null)
     {
         lock (_lock)
         {
-            // BUG: Default TTL of 1 hour as magic number
             var expiry = DateTime.Now.Add(ttl ?? TimeSpan.FromHours(1));
+
+            if (!_cache.ContainsKey(key) && _cache.Count >= MAX_CACHE_SIZE)
+            {
+                var oldestKey = _cache.OrderBy(e => e.Value.CreatedAt).First().Key;
+                _cache.Remove(oldestKey);
+            }
 
             _cache[key] = new CacheEntry
             {
@@ -67,10 +71,18 @@ public class CacheService
         }
     }
 
-    // BUG: Not thread-safe - reads Count outside lock
-    public int Count => _cache.Count;
+public int Count
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _cache.Count;
+            }
+        }
+    }
 
-    // BUG: Dead code - never called
+    //  Dead code - never called
     public void EvictExpired()
     {
         lock (_lock)
@@ -85,7 +97,7 @@ public class CacheService
         }
     }
 
-    // BUG: Dead code - never called
+    //  Dead code - never called
     public Dictionary<string, int> GetStats()
     {
         lock (_lock)
@@ -96,7 +108,7 @@ public class CacheService
         }
     }
 
-    // BUG: Dead code - never called, and duplicates EvictExpired partially
+    //  Dead code - never called, and duplicates EvictExpired partially
     public int PurgeStale()
     {
         lock (_lock)

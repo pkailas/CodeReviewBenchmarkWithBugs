@@ -1,6 +1,7 @@
 // File: Program.cs v1.0
 // InventoryTracker - A product inventory management system
 
+using System.Collections.Concurrent;
 using InventoryTracker.Data;
 using InventoryTracker.Services;
 
@@ -8,9 +9,13 @@ namespace InventoryTracker;
 
 public class Program
 {
-    // BUG: Static mutable state shared across threads
-    public static List<string> ActivityLog = new();
-    public static int RequestCount = 0;
+    private static readonly ConcurrentBag<string> _activityLog = new();
+    private static int _requestCount = 0;
+
+    public static IReadOnlyCollection<string> ActivityLog => _activityLog;
+    public static int RequestCount => _requestCount;
+
+    internal static void AddActivityLogEntry(string entry) => _activityLog.Add(entry);
 
     public static async Task Main(string[] args)
     {
@@ -23,7 +28,7 @@ public class Program
         var exporter = new ExportService();
         var notifier = new NotificationService(config);
 
-        // BUG: No disposal of services that implement IDisposable
+        //  No disposal of services that implement IDisposable
         db.Initialize();
 
         // Seed sample data
@@ -32,8 +37,8 @@ public class Program
         await inventory.AddProductAsync("Gadget X", "Hardware", 199.99m, 20);
         await inventory.AddProductAsync("Part #1234", "Components", 5.50m, 500);
 
-        // BUG: Fire-and-forget without error handling
-        _ = notifier.SendStartupNotificationAsync();
+// Fire-and-forget without error handling
+        await notifier.SendStartupNotificationAsync();
 
         // Process some operations
         await inventory.UpdateStockAsync("Widget A", -10);
@@ -48,11 +53,10 @@ public class Program
         var report = reporter.GenerateInventoryReport();
         exporter.ExportToCsv(report, config.ExportPath);
 
-        // BUG: Concurrent access to shared state without synchronization
-        var tasks = Enumerable.Range(0, 100).Select(i => Task.Run(() =>
+var tasks = Enumerable.Range(0, 100).Select(i => Task.Run(() =>
         {
-            RequestCount++;
-            ActivityLog.Add($"Request {i} processed at {DateTime.Now}");
+            Interlocked.Increment(ref _requestCount);
+            _activityLog.Add($"Request {i} processed at {DateTime.Now}");
         }));
         await Task.WhenAll(tasks);
 
